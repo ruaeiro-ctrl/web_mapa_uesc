@@ -17,7 +17,7 @@
   position: relative;
 }
 
-/* BOTÃO MENU (MOBILE + DESKTOP, efeito real só no mobile) */
+/* BOTÃO MENU */
 
 .menu-btn {
   position: fixed;
@@ -161,10 +161,19 @@
   }
 }
 
+.category-title {
+  margin: 10px 4px 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #9ca3af;
+}
+
 .location-list {
   list-style: none;
   padding: 0;
-  margin: 12px 0 0;
+  margin: 6px 0 0;
   flex: 1;
   overflow-y: auto;
   padding-right: 6px;
@@ -216,10 +225,47 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  overflow: auto;
+  overflow: hidden;
 }
 
-/* CONTAINER DAS COORDENADAS */
+/* CONTROLES DE ZOOM */
+
+.map-controls {
+  position: absolute;
+  right: 24px;
+  top: 24px;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.map-controls button {
+  border: none;
+  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: 0.15s ease;
+}
+
+.map-controls button:hover {
+  transform: translateY(-1px);
+  background: #ffffff;
+}
+
+.map-controls .reset-btn {
+  font-size: 14px;
+}
+
+/* CONTAINER DO MAPA */
+
 .map-container {
   position: relative;
   width: 100%;
@@ -229,19 +275,25 @@
   overflow: hidden;
   background: #e0e7ff;
   box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+  cursor: grab;
 }
 
-/* IMAGEM E MAPA */
+.map-container.dragging {
+  cursor: grabbing;
+}
 
-.mapa-imagem,
-.map-overlay {
+.map-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.12s ease-out;
+}
+
+.mapa-imagem {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.mapa-imagem {
   object-fit: contain;
   pointer-events: none;
 }
@@ -250,21 +302,24 @@
 
 .map-pin {
   position: absolute;
-  transform: translate(-50%, -100%);
+  transform: translate(-50%, -50%);
   border: none;
-  background: none;
+  background: transparent;
+  padding: 0;
   cursor: pointer;
 }
 
-/* pino fica invisível até o mouse passar por cima da área dele */
 .map-pin .pin-dot {
-  width: 16px;
-  height: 16px;
+  display: block;
+  width: 14px;
+  height: 14px;
   border-radius: 999px;
-  background: #ef4444;
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
   border: 2px solid #ffffff;
-  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.5);
-  transition: 0.2s;
+  box-shadow:
+    0 0 0 3px rgba(59, 130, 246, 0.35),
+    0 3px 8px rgba(15, 23, 42, 0.4);
+  transition: 0.2s ease;
   opacity: 0;
   transform: scale(0.4);
 }
@@ -274,11 +329,40 @@
   transform: scale(1);
 }
 
-/* se quiser que o pino continue visível enquanto o modal daquele local estiver aberto,
-   pode manter isso; se quiser que suma depois do clique, pode remover */
 .map-pin.selected .pin-dot {
-  background: #2563eb;
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.5);
+  opacity: 1;
+  transform: scale(1);
+  background: linear-gradient(135deg, #2563eb, #1e40af);
+  box-shadow:
+    0 0 0 5px rgba(37, 99, 235, 0.45),
+    0 4px 10px rgba(15, 23, 42, 0.5);
+}
+
+/* POPOVER DO PINO */
+
+.pin-popover {
+  position: absolute;
+  transform: translate(-50%, -120%);
+  background: #111827;
+  color: #f9fafb;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.7);
+  max-width: 200px;
+  pointer-events: none;
+  z-index: 35;
+}
+
+.pin-popover strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.pin-popover p {
+  margin: 0;
+  color: #d1d5db;
+  font-size: 0.72rem;
 }
 
 /* MODAL */

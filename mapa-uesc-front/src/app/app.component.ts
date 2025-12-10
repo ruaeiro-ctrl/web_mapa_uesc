@@ -10,6 +10,11 @@ interface SalaDetalhe {
   salas: string;
 }
 
+interface GrupoLocais {
+  categoria: string;
+  itens: Local[];
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -24,6 +29,7 @@ export class AppComponent implements OnInit {
 
   locais: Local[] = [];
   locaisFiltrados: Local[] = [];
+  gruposLocais: GrupoLocais[] = [];
 
   carregando = false;
   erroCarregamento: string | null = null;
@@ -35,6 +41,19 @@ export class AppComponent implements OnInit {
 
   termoBusca = '';
   mostrarSugestoes = false;
+
+  // popover de hover do pino
+  pinHover: Local | null = null;
+
+  // zoom & pan
+  zoom = 1;
+  readonly minZoom = 1;
+  readonly maxZoom = 2.5;
+  offsetX = 0;
+  offsetY = 0;
+  private arrastandoMapa = false;
+  private ultimoX = 0;
+  private ultimoY = 0;
 
   constructor(private mapService: MapService) {}
 
@@ -50,6 +69,7 @@ export class AppComponent implements OnInit {
       next: (dados) => {
         this.locais = dados || [];
         this.locaisFiltrados = [...this.locais];
+        this.gruposLocais = this.criarGrupos(this.locaisFiltrados);
         this.carregando = false;
       },
       error: (err) => {
@@ -73,6 +93,48 @@ export class AppComponent implements OnInit {
     );
   }
 
+  /** Transform aplicado no mapa (zoom + pan) */
+  get estiloTransformMapa() {
+    return {
+      transform: `translate(${this.offsetX}px, ${this.offsetY}px) scale(${this.zoom})`,
+      'transform-origin': 'center center',
+    };
+  }
+
+  /** Agrupa locais em categorias simples (baseado no nome) */
+  private criarGrupos(lista: Local[]): GrupoLocais[] {
+    const mapa = new Map<string, Local[]>();
+
+    for (const local of lista) {
+      const categoria = this.inferirCategoria(local);
+
+      if (!mapa.has(categoria)) {
+        mapa.set(categoria, []);
+      }
+      mapa.get(categoria)!.push(local);
+    }
+
+    // transforma em array para usar no template
+    return Array.from(mapa.entries()).map(([categoria, itens]) => ({
+      categoria,
+      itens,
+    }));
+  }
+
+  /** Regras simples só para demonstrar categorias */
+  private inferirCategoria(local: Local): string {
+    const nome = (local.nome || '').toLowerCase();
+
+    if (nome.includes('biblioteca') || nome.includes('pavilhão') || nome.includes('pavilhao')) {
+      return 'Prédios Acadêmicos / Esportes';
+    }
+    if (nome.includes('restaurante') || nome.includes('ru')) {
+      return 'Serviços ao Estudante';
+    }
+
+    return 'Outros Locais';
+  }
+
   /** Filtra lista e controla exibição do autocomplete */
   filtrarLocais(): void {
     const termo = this.termoBusca.trim().toLowerCase();
@@ -81,6 +143,7 @@ export class AppComponent implements OnInit {
 
     if (!termo) {
       this.locaisFiltrados = [...this.locais];
+      this.gruposLocais = this.criarGrupos(this.locaisFiltrados);
       return;
     }
 
@@ -93,7 +156,9 @@ export class AppComponent implements OnInit {
       );
     });
 
-    // se o selecionado saiu do filtro, limpa (remove highlight/modal)
+    this.gruposLocais = this.criarGrupos(this.locaisFiltrados);
+
+    // se o selecionado saiu do filtro, limpa (remove modal/pino selecionado)
     if (
       this.localSelecionado &&
       !this.locaisFiltrados.some((l) => l.id === this.localSelecionado!.id)
@@ -107,11 +172,13 @@ export class AppComponent implements OnInit {
     this.termoBusca = local.nome;
     this.mostrarSugestoes = false;
     this.locaisFiltrados = [local];
+    this.gruposLocais = this.criarGrupos(this.locaisFiltrados);
     this.abrirModal(local);
   }
 
   abrirModal(local: Local, event?: MouseEvent): void {
     this.localSelecionado = local;
+    this.pinHover = null; // some o popover ao abrir modal
     this.abaAtual = 'foto';
     this.definirPosicaoModal(event);
   }
@@ -183,7 +250,7 @@ export class AppComponent implements OnInit {
 
   /**
    * Captura coordenadas em % relativas ao container do mapa.
-   * Útil pra cadastrar novos locais no backend.
+   * OBS: com zoom/pan ativo, prefira usar isso com zoom padrão (resetado).
    */
   capturarCoordenadas(event: MouseEvent): void {
     const container = event.currentTarget as HTMLElement;
@@ -206,5 +273,80 @@ export class AppComponent implements OnInit {
   onErroImagem(event: Event): void {
     const img = event.target as HTMLImageElement;
     img.src = 'assets/mapa-base.png';
+  }
+
+  /** Zoom via botões (+/-) */
+  alterarZoom(delta: number): void {
+  const novoZoom = Math.min(
+    this.maxZoom,
+    Math.max(this.minZoom, this.zoom + delta),
+  );
+
+  this.zoom = Number(novoZoom.toFixed(2));
+
+  // se voltou para o zoom padrão, recentra o mapa
+  if (this.zoom === 1) {
+    this.offsetX = 0;
+    this.offsetY = 0;
+  }
+}
+
+
+  /** Volta visão padrão do mapa */
+  resetarVisao(): void {
+    this.zoom = 1;
+    this.offsetX = 0;
+    this.offsetY = 0;
+  }
+
+  /** Mouse down para começar a arrastar mapa */
+  onMapMouseDown(event: MouseEvent): void {
+    // botão esquerdo apenas
+    if (event.button !== 0) return;
+
+    // se clicou em um pino, não inicia drag
+    const target = event.target as HTMLElement;
+    if (target.closest('.map-pin')) {
+      return;
+    }
+
+    this.arrastandoMapa = true;
+    this.ultimoX = event.clientX;
+    this.ultimoY = event.clientY;
+
+    const container = event.currentTarget as HTMLElement;
+    container.classList.add('dragging');
+  }
+
+  /** Mouse move enquanto arrasta mapa */
+  onMapMouseMove(event: MouseEvent): void {
+    if (!this.arrastandoMapa) return;
+
+    const dx = event.clientX - this.ultimoX;
+    const dy = event.clientY - this.ultimoY;
+
+    this.ultimoX = event.clientX;
+    this.ultimoY = event.clientY;
+
+    this.offsetX += dx;
+    this.offsetY += dy;
+  }
+
+  /** Mouse up ou mouse leave: parar de arrastar */
+  onMapMouseUp(event?: MouseEvent): void {
+    this.arrastandoMapa = false;
+    if (event) {
+      const container = event.currentTarget as HTMLElement;
+      container.classList.remove('dragging');
+    }
+  }
+
+  /** POPUP do pino (hover) */
+  mostrarPopover(local: Local): void {
+    this.pinHover = local;
+  }
+
+  esconderPopover(): void {
+    this.pinHover = null;
   }
 }

@@ -1,5 +1,5 @@
 <div class="main-container">
-  <!-- BOTÃO HAMBÚRGUER (quando menu fechado – efeito visual só no mobile) -->
+  <!-- BOTÃO HAMBÚRGUER (quando menu fechado – efeito real só no mobile) -->
   @if (!menuAberto) {
     <button class="menu-btn" (click)="toggleMenu()">☰</button>
   }
@@ -40,137 +40,173 @@
       } @else if (erroCarregamento) {
         <p class="status-msg error">{{ erroCarregamento }}</p>
       } @else {
-        <ul class="location-list">
-          @for (local of locaisFiltrados; track local.id) {
-            <li
-              (click)="abrirModal(local)"
-              [class.active]="localSelecionado?.id === local.id"
-            >
-              <strong>{{ local.nome }}</strong>
-              <span class="location-subtitle">{{
-                local.descricao || 'Local do campus'
-              }}</span>
-            </li>
-          } @empty {
-            <li class="status-msg">Nenhum local encontrado.</li>
+        @if (gruposLocais.length > 0) {
+          @for (grupo of gruposLocais; track grupo.categoria) {
+            <h4 class="category-title">{{ grupo.categoria }}</h4>
+            <ul class="location-list">
+              @for (local of grupo.itens; track local.id) {
+                <li
+                  (click)="abrirModal(local)"
+                  [class.active]="localSelecionado?.id === local.id"
+                >
+                  <strong>{{ local.nome }}</strong>
+                  <span class="location-subtitle">{{
+                    local.descricao || 'Local do campus'
+                  }}</span>
+                </li>
+              }
+            </ul>
           }
-        </ul>
+        } @else {
+          <p class="status-msg">Nenhum local encontrado.</p>
+        }
       }
     </div>
   </aside>
 
   <!-- ÁREA DO MAPA -->
   <section class="map-area" (click)="menuAberto = false">
-    <div class="map-container" (click)="capturarCoordenadas($event)">
-      <img
-        src="assets/mapa-base.png"
-        alt="Mapa da UESC"
-        class="mapa-imagem"
-      />
+    <!-- CONTROLES DE ZOOM -->
+    <div class="map-controls">
+      <button (click)="alterarZoom(0.2)">+</button>
+      <button (click)="alterarZoom(-0.2)">−</button>
+      <button class="reset-btn" (click)="resetarVisao()">⤾</button>
+    </div>
 
-      <!-- PINOS (usam lista filtrada) -->
-      @for (local of locaisFiltrados; track local.id) {
-        <button
-          class="map-pin"
-          [class.selected]="localSelecionado?.id === local.id"
-          [style.left.%]="local.coordenadaX"
-          [style.top.%]="local.coordenadaY"
-          (click)="abrirModal(local, $event); $event.stopPropagation()"
-          [attr.aria-label]="local.nome"
-          title="{{ local.nome }}"
-        >
-          <span class="pin-dot"></span>
-        </button>
-      }
+    <div
+      class="map-container"
+      (click)="capturarCoordenadas($event)"
+      (mousedown)="onMapMouseDown($event)"
+      (mousemove)="onMapMouseMove($event)"
+      (mouseup)="onMapMouseUp($event)"
+      (mouseleave)="onMapMouseUp($event)"
+    >
+      <!-- TUDO QUE ZOOMA/PAN FICA AQUI DENTRO -->
+      <div class="map-inner" [ngStyle]="estiloTransformMapa">
+        <img
+          src="assets/mapa-base.png"
+          alt="Mapa da UESC"
+          class="mapa-imagem"
+        />
 
-      <!-- MODAL FLUTUANTE -->
-      @if (localSelecionadoVisivel) {
-        <div
-          class="modal-popup"
-          [ngStyle]="posicaoModal"
-          (click)="$event.stopPropagation()"
-        >
-          <div class="modal-header">
-            <div class="modal-title">
-              <h3>{{ localSelecionado!.nome }}</h3>
-              <p class="modal-subtitle">
-                {{
-                  localSelecionado!.descricao || 'Local do campus da UESC'
-                }}
-              </p>
-            </div>
-            <button class="modal-close" (click)="fecharModal()">✕</button>
+        <!-- PINOS (usam lista filtrada) -->
+        @for (local of locaisFiltrados; track local.id) {
+          <button
+            class="map-pin"
+            [class.selected]="localSelecionado?.id === local.id"
+            [style.left.%]="local.coordenadaX"
+            [style.top.%]="local.coordenadaY"
+            (click)="abrirModal(local, $event); $event.stopPropagation()"
+            (mouseenter)="mostrarPopover(local)"
+            (mouseleave)="esconderPopover()"
+            [attr.aria-label]="local.nome"
+            title="{{ local.nome }}"
+          >
+            <span class="pin-dot"></span>
+          </button>
+        }
+
+        <!-- POPOVER DO PINO (HOVER) -->
+        @if (pinHover) {
+          <div
+            class="pin-popover"
+            [style.left.%]="pinHover.coordenadaX"
+            [style.top.%]="pinHover.coordenadaY"
+          >
+            <strong>{{ pinHover.nome }}</strong>
+            <p>{{ pinHover.descricao || 'Local do campus' }}</p>
           </div>
+        }
 
-          <div class="modal-tabs">
-            <button
-              [class.active]="abaAtual === 'foto'"
-              (click)="mudarAba('foto')"
-              title="Ver foto"
-            >
-              📷
-            </button>
-            <button
-              [class.active]="abaAtual === 'salas'"
-              (click)="mudarAba('salas')"
-              title="Ver salas"
-            >
-              🚪
-            </button>
-            <button
-              [class.active]="abaAtual === 'info'"
-              (click)="mudarAba('info')"
-              title="Informações"
-            >
-              ℹ️
-            </button>
-          </div>
-
-          <div class="modal-content-body">
-            <!-- FOTO -->
-            @if (abaAtual === 'foto') {
-              <div class="tab-foto fade-in">
-                <img
-                  [src]="'assets/' + localSelecionado!.urlImagem"
-                  alt="Foto do local"
-                  (error)="onErroImagem($event)"
-                />
-              </div>
-            }
-
-            <!-- SALAS -->
-            @if (abaAtual === 'salas') {
-              <div class="tab-salas fade-in">
-                @if (getListaSalas().length > 0) {
-                  <div class="salas-container">
-                    @for (item of getListaSalas(); track $index) {
-                      <div class="sala-row">
-                        <div class="sala-andar">{{ item.andar }}</div>
-                        <div class="sala-info">{{ item.salas }}</div>
-                      </div>
-                    }
-                  </div>
-                } @else {
-                  <p class="empty-msg">Sem informações de salas.</p>
-                }
-              </div>
-            }
-
-            <!-- INFO -->
-            @if (abaAtual === 'info') {
-              <div class="tab-info fade-in">
-                <p class="descricao-modal">
+        <!-- MODAL FLUTUANTE -->
+        @if (localSelecionadoVisivel) {
+          <div
+            class="modal-popup"
+            [ngStyle]="posicaoModal"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="modal-header">
+              <div class="modal-title">
+                <h3>{{ localSelecionado!.nome }}</h3>
+                <p class="modal-subtitle">
                   {{
-                    localSelecionado!.descricao || 'Sem descrição detalhada.'
+                    localSelecionado!.descricao || 'Local do campus da UESC'
                   }}
                 </p>
-                <hr />
-                <small class="id-info">ID: {{ localSelecionado!.id }}</small>
               </div>
-            }
+              <button class="modal-close" (click)="fecharModal()">✕</button>
+            </div>
+
+            <div class="modal-tabs">
+              <button
+                [class.active]="abaAtual === 'foto'"
+                (click)="mudarAba('foto')"
+                title="Ver foto"
+              >
+                📷
+              </button>
+              <button
+                [class.active]="abaAtual === 'salas'"
+                (click)="mudarAba('salas')"
+                title="Ver salas"
+              >
+                🚪
+              </button>
+              <button
+                [class.active]="abaAtual === 'info'"
+                (click)="mudarAba('info')"
+                title="Informações"
+              >
+                ℹ️
+              </button>
+            </div>
+
+            <div class="modal-content-body">
+              <!-- FOTO -->
+              @if (abaAtual === 'foto') {
+                <div class="tab-foto fade-in">
+                  <img
+                    [src]="'assets/' + localSelecionado!.urlImagem"
+                    alt="Foto do local"
+                    (error)="onErroImagem($event)"
+                  />
+                </div>
+              }
+
+              <!-- SALAS -->
+              @if (abaAtual === 'salas') {
+                <div class="tab-salas fade-in">
+                  @if (getListaSalas().length > 0) {
+                    <div class="salas-container">
+                      @for (item of getListaSalas(); track $index) {
+                        <div class="sala-row">
+                          <div class="sala-andar">{{ item.andar }}</div>
+                          <div class="sala-info">{{ item.salas }}</div>
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <p class="empty-msg">Sem informações de salas.</p>
+                  }
+                </div>
+              }
+
+              <!-- INFO -->
+              @if (abaAtual === 'info') {
+                <div class="tab-info fade-in">
+                  <p class="descricao-modal">
+                    {{
+                      localSelecionado!.descricao || 'Sem descrição detalhada.'
+                    }}
+                  </p>
+                  <hr />
+                  <small class="id-info">ID: {{ localSelecionado!.id }}</small>
+                </div>
+              }
+            </div>
           </div>
-        </div>
-      }
+        }
+      </div>
     </div>
   </section>
 </div>
