@@ -191,21 +191,42 @@ export class AppComponent implements OnInit {
     this.abaAtual = aba;
   }
 
-  /** Calcula posição do modal perto do clique, sem sair da tela */
+  /** Calcula posição do modal perto do clique ou do pino no mapa */
   private definirPosicaoModal(event?: MouseEvent): void {
-    if (!event) {
-      this.posicaoModal = { top: '60%', left: '70%' };
-      return;
-    }
-
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const modalWidth = 340;
     const modalHeight = 260;
 
-    let left = event.clientX + 16;
-    let top = event.clientY - modalHeight / 2;
+    let left: number;
+    let top: number;
 
+    if (event) {
+      // Clique no pino: usa posição do mouse
+      left = event.clientX + 16;
+      top = event.clientY - modalHeight / 2;
+    } else if (this.localSelecionado) {
+      // Clique no menu: calcula posição baseada nas coordenadas do local
+      const mapContainer = document.querySelector('.map-container') as HTMLElement;
+      if (mapContainer) {
+        const rect = mapContainer.getBoundingClientRect();
+        // Converte coordenadas % do local para pixels na tela
+        const pinX = rect.left + (this.localSelecionado.coordenadaX / 100) * rect.width;
+        const pinY = rect.top + (this.localSelecionado.coordenadaY / 100) * rect.height;
+        left = pinX + 16;
+        top = pinY - modalHeight / 2;
+      } else {
+        // Fallback se não encontrar o container
+        left = viewportWidth * 0.7;
+        top = viewportHeight * 0.6;
+      }
+    } else {
+      // Fallback padrão
+      left = viewportWidth * 0.7;
+      top = viewportHeight * 0.6;
+    }
+
+    // Ajusta para não sair da tela
     if (left + modalWidth > viewportWidth - 16) {
       left = viewportWidth - modalWidth - 16;
     }
@@ -348,5 +369,20 @@ export class AppComponent implements OnInit {
 
   esconderPopover(): void {
     this.pinHover = null;
+  }
+
+  /**
+   * Abre o Google Maps em nova aba com rota a pé até o local selecionado.
+   * Usa a localização atual do usuário como origem.
+   */
+  abrirRota(local: Local): void {
+    if (!local.latitude || !local.longitude) {
+      alert('Coordenadas de rota não disponíveis para este local.');
+      return;
+    }
+
+    const destino = `${local.latitude},${local.longitude}`;
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${destino}&travelmode=walking`;
+    window.open(url, '_blank');
   }
 }
