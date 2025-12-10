@@ -7,3 +7,9 @@ dist/
 target/
 *.class
 .mvn/
+
+# IDE files
+.vscode/
+*.pdf
+*.zip
+.code-workspace
